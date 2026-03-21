@@ -67,7 +67,7 @@ clockTime.min    // 0-59
 ```
 
 ### `Toybox.ActivityMonitor`
-Requires the **`UserActivityHistory` permission** in `manifest.xml` for `getHistory()`.
+No special permission required for `getHistory()` on SDK 5.x+ (the `UserActivityHistory` permission was removed in recent SDK versions).
 
 ```monkey-c
 // Current day activity
@@ -120,13 +120,7 @@ label.setColor(Graphics.COLOR_WHITE);
 
 ## Permissions in manifest.xml
 
-```xml
-<iq:permissions>
-    <iq:uses-permission id="UserActivityHistory"/>
-</iq:permissions>
-```
-
-Without this permission, `ActivityMonitor.getHistory()` returns `null` or crashes.
+No permission needed for `ActivityMonitor.getHistory()` on SDK 5.x+. Use `Monkey C: Edit Permissions` from VS Code command palette to add permissions — do NOT edit `manifest.xml` manually, VS Code will overwrite it.
 
 ---
 

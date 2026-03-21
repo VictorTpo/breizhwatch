@@ -1,3 +1,4 @@
+import Toybox.ActivityMonitor;
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -43,6 +44,29 @@ class breizhwatchView extends WatchUi.WatchFace {
         var view = View.findDrawableById("TimeLabel") as Text;
         view.setColor(Application.Properties.getValue("ForegroundColor") as Number);
         view.setText(timeString);
+
+        // Compute rolling 7-day distance
+        var totalDistance = 0;
+
+        var todayInfo = ActivityMonitor.getInfo();
+        if (todayInfo != null && todayInfo.distance != null) {
+            totalDistance += todayInfo.distance;
+        }
+
+        var history = ActivityMonitor.getHistory();
+        if (history != null) {
+            var daysToAdd = history.size() < 6 ? history.size() : 6;
+            for (var i = 0; i < daysToAdd; i++) {
+                var dayInfo = history[i];
+                if (dayInfo != null && dayInfo.distance != null) {
+                    totalDistance += dayInfo.distance;
+                }
+            }
+        }
+
+        var km = totalDistance / 100000.0;
+        var kmLabel = View.findDrawableById("KmLabel") as Text;
+        kmLabel.setText(km.format("%.1f") + " km");
 
         // Call the parent onUpdate function to redraw the layout
         View.onUpdate(dc);
