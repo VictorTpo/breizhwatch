@@ -1,63 +1,63 @@
 # breizhwatch – Garmin Connect IQ Watchface
 
-## Objectif du projet
-Cadran de montre pour Garmin Forerunner 255 affichant les km courus sur les **7 derniers jours glissants** (pas la semaine calendaire qui repart à zéro le lundi).
+## Project goal
+Watch face for Garmin Forerunner 255 displaying km run over the **last 7 rolling days** (not the calendar week that resets every Monday).
 
 ---
 
-## Environnement de développement Garmin Connect IQ
+## Garmin Connect IQ development environment
 
-### Le langage : Monkey C
-- Syntaxe proche de Java/JavaScript, typé optionnellement
-- Fichiers `.mc` (Monkey C)
-- Compilé pour tourner sur les montres Garmin via la **Connect IQ Virtual Machine**
-- Types de base : `Number`, `Long`, `Float`, `Double`, `String`, `Boolean`, `Array`, `Dictionary`
-- Tout peut être `null` → toujours vérifier avant d'utiliser
-- Pas de gestion d'exceptions obligatoire mais disponible avec `try/catch`
+### The language: Monkey C
+- Syntax close to Java/JavaScript, optionally typed
+- Files use the `.mc` extension (Monkey C)
+- Compiled to run on Garmin watches via the **Connect IQ Virtual Machine**
+- Basic types: `Number`, `Long`, `Float`, `Double`, `String`, `Boolean`, `Array`, `Dictionary`
+- Anything can be `null` → always check before using
+- Exception handling is optional but available with `try/catch`
 
-### SDK et outils
-- **Connect IQ SDK** : à installer via Garmin's SDK Manager
-- **Extension VS Code** : `Monkey C` (Garmin) — build, simulate, debug
-- **Simulateur** : `Monkey C: Run No Device` dans VS Code pour tester sans montre
-- **monkey.jungle** : fichier de config du projet (équivalent d'un Makefile/package.json)
-- **manifest.xml** : métadonnées de l'app (id, type, permissions, devices cibles)
+### SDK and tools
+- **Connect IQ SDK**: install via Garmin's SDK Manager
+- **VS Code extension**: `Monkey C` (by Garmin) — build, simulate, debug
+- **Simulator**: `Monkey C: Run No Device` in VS Code to test without a watch
+- **monkey.jungle**: project config file (equivalent of a Makefile/package.json)
+- **manifest.xml**: app metadata (id, type, permissions, target devices)
 
-### Structure du projet
+### Project structure
 ```
 breizhwatch/
-├── manifest.xml              # Métadonnées : id app, permissions, appareils
-├── monkey.jungle             # Config de build
+├── manifest.xml              # App metadata: id, permissions, devices
+├── monkey.jungle             # Build config
 ├── source/
-│   ├── breizhwatchApp.mc     # Point d'entrée (AppBase) + onSettingsChanged
-│   ├── breizhwatchView.mc    # Logique d'affichage (WatchFace) → c'est ici qu'on code
-│   └── breizhwatchBackground.mc  # Drawable pour le fond (couleur de fond)
+│   ├── breizhwatchApp.mc     # Entry point (AppBase) + onSettingsChanged
+│   ├── breizhwatchView.mc    # Display logic (WatchFace) → main coding happens here
+│   └── breizhwatchBackground.mc  # Drawable for background color
 └── resources/
-    ├── layouts/layout.xml    # Positions des éléments UI (labels, drawables)
+    ├── layouts/layout.xml    # UI element positions (labels, drawables)
     ├── settings/
-    │   ├── properties.xml    # Valeurs par défaut des settings
-    │   └── settings.xml      # UI des settings dans l'app Garmin Connect
-    └── strings/strings.xml   # Chaînes de caractères localisées
+    │   ├── properties.xml    # Default values for settings
+    │   └── settings.xml      # Settings UI in the Garmin Connect app
+    └── strings/strings.xml   # Localized strings
 ```
 
 ---
 
-## Cycle de vie d'un WatchFace
+## WatchFace lifecycle
 
 ```
-initialize()    → constructeur, appelé une fois
-onLayout(dc)    → charge le layout XML, appelé une fois
-onShow()        → la watchface est au premier plan
-onUpdate(dc)    → mise à jour de l'affichage (appelé ~1/min en veille, plus souvent actif)
-onHide()        → la watchface passe en arrière-plan
-onEnterSleep()  → la montre passe en mode basse conso
-onExitSleep()   → la montre se réveille
+initialize()    → constructor, called once
+onLayout(dc)    → loads the XML layout, called once
+onShow()        → watch face is in the foreground
+onUpdate(dc)    → display update (~1/min in sleep mode, more often when active)
+onHide()        → watch face goes to background
+onEnterSleep()  → watch enters low-power mode
+onExitSleep()   → watch wakes up
 ```
 
-**Le seul endroit où dessiner/mettre à jour l'UI = `onUpdate(dc)`.**
+**The only place to draw/update the UI = `onUpdate(dc)`.**
 
 ---
 
-## APIs clés utilisées dans ce projet
+## Key APIs used in this project
 
 ### `Toybox.System`
 ```monkey-c
@@ -67,58 +67,58 @@ clockTime.min    // 0-59
 ```
 
 ### `Toybox.ActivityMonitor`
-Nécessite la **permission `UserActivityHistory`** dans `manifest.xml` pour `getHistory()`.
+Requires the **`UserActivityHistory` permission** in `manifest.xml` for `getHistory()`.
 
 ```monkey-c
-// Activité du jour en cours
+// Current day activity
 var info = ActivityMonitor.getInfo();
-info.distance   // distance en centimètres (Long)
+info.distance   // distance in centimeters (Long)
 
-// Historique des jours précédents (du plus récent au plus ancien)
-// Retourne un Array d'ActivityMonitor.Info
+// Previous days history (most recent to oldest)
+// Returns an Array of ActivityMonitor.Info
 var history = ActivityMonitor.getHistory();
-history[0].distance  // hier, en centimètres
-history[1].distance  // avant-hier, etc.
+history[0].distance  // yesterday, in centimeters
+history[1].distance  // day before yesterday, etc.
 ```
 
-**Conversion :** centimètres → km : `distance / 100000.0`
+**Conversion:** centimeters → km: `distance / 100000.0`
 
 ### `Toybox.WatchUi`
-- `WatchUi.requestUpdate()` → force un appel à `onUpdate`
-- `View.findDrawableById("LabelId")` → récupère un élément du layout XML
+- `WatchUi.requestUpdate()` → forces a call to `onUpdate`
+- `View.findDrawableById("LabelId")` → fetches an element from the XML layout
 
 ### `Toybox.Application.Properties`
 ```monkey-c
-Application.Properties.getValue("MaCle")  // lit un setting utilisateur
+Application.Properties.getValue("MyKey")  // reads a user setting
 ```
 
 ---
 
-## Layout XML
+## XML Layout
 
-Les éléments UI sont déclarés dans `resources/layouts/layout.xml`.
+UI elements are declared in `resources/layouts/layout.xml`.
 
 ```xml
-<label id="MonLabel"
-       x="center"          <!-- position X : valeur px ou "center" -->
-       y="130"             <!-- position Y en px depuis le haut -->
+<label id="MyLabel"
+       x="center"          <!-- X position: px value or "center" -->
+       y="130"             <!-- Y position in px from top -->
        font="Graphics.FONT_MEDIUM"
        justification="Graphics.TEXT_JUSTIFY_CENTER"
        color="Graphics.COLOR_WHITE" />
 ```
 
-L'écran du **Forerunner 255 est circulaire, 260×260 px**. Centre = (130, 130).
+The **Forerunner 255 screen is circular, 260×260 px**. Center = (130, 130).
 
-Pour récupérer le label dans le code :
+To retrieve the label in code:
 ```monkey-c
-var label = View.findDrawableById("MonLabel") as Text;
+var label = View.findDrawableById("MyLabel") as Text;
 label.setText("42.0 km");
 label.setColor(Graphics.COLOR_WHITE);
 ```
 
 ---
 
-## Permissions dans manifest.xml
+## Permissions in manifest.xml
 
 ```xml
 <iq:permissions>
@@ -126,26 +126,26 @@ label.setColor(Graphics.COLOR_WHITE);
 </iq:permissions>
 ```
 
-Sans cette permission, `ActivityMonitor.getHistory()` retourne `null` ou plante.
+Without this permission, `ActivityMonitor.getHistory()` returns `null` or crashes.
 
 ---
 
-## Plan d'implémentation (7 jours glissants)
+## Implementation plan (7 rolling days)
 
-### Étape 1 — Permission
-Ajouter `UserActivityHistory` dans `manifest.xml`.
+### Step 1 — Permission
+Add `UserActivityHistory` to `manifest.xml`.
 
-### Étape 2 — Layout
-Ajouter un label `KmLabel` dans `layout.xml`, positionné sous l'heure.
+### Step 2 — Layout
+Add a `KmLabel` label to `layout.xml`, positioned below the time.
 
-### Étape 3 — Calcul dans `onUpdate`
+### Step 3 — Calculation in `onUpdate`
 ```
-total = distance aujourd'hui (getInfo().distance)
-      + somme des 6 jours précédents (getHistory()[0..5].distance)
+total = today's distance (getInfo().distance)
+      + sum of previous 6 days (getHistory()[0..5].distance)
 km = total / 100000.0
 ```
 
-### Étape 4 — Affichage
+### Step 4 — Display
 ```monkey-c
 var kmLabel = View.findDrawableById("KmLabel") as Text;
 kmLabel.setText(km.format("%.1f") + " km");
@@ -153,22 +153,22 @@ kmLabel.setText(km.format("%.1f") + " km");
 
 ---
 
-## Commandes utiles VS Code (palette de commandes `Cmd+Shift+P`)
+## Useful VS Code commands (`Cmd+Shift+P`)
 
-| Commande | Action |
+| Command | Action |
 |---|---|
 | `Monkey C: Build Current Project` | Compile |
-| `Monkey C: Run No Device` | Simulateur (choisir FR255) |
-| `Monkey C: Edit Application` | Modifier les attributs du manifest |
-| `Monkey C: Edit Permissions` | Gérer les permissions |
-| `Monkey C: Set Products` | Cibler des appareils spécifiques |
+| `Monkey C: Run No Device` | Simulator (select FR255) |
+| `Monkey C: Edit Application` | Edit manifest attributes |
+| `Monkey C: Edit Permissions` | Manage permissions |
+| `Monkey C: Set Products` | Target specific devices |
 
 ---
 
-## Gotchas importants
+## Important gotchas
 
-- **Toujours vérifier `null`** avant d'accéder à une propriété d'ActivityMonitor
-- `getHistory()` peut retourner moins de 6 éléments si la montre vient d'être réinitialisée
-- La distance est en **centimètres**, pas en mètres
-- Le simulateur ne simule pas l'historique d'activité → tester sur vraie montre pour valider les km
-- `Application.Properties` remplace l'ancien `getProperty()` (déprécié depuis SDK 3.1)
+- **Always null-check** before accessing any ActivityMonitor property
+- `getHistory()` may return fewer than 6 entries if the watch was recently reset
+- Distance is in **centimeters**, not meters
+- The simulator does not simulate activity history → test on a real watch to validate km values
+- `Application.Properties` replaces the old `getProperty()` (deprecated since SDK 3.1)
