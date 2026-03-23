@@ -1,1 +1,7 @@
 bin/
+gen/
+mir/
+internal-mir/
+*.prg
+*.prg.debug.xml
+breizhwatch-settings.json
