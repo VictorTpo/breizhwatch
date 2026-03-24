@@ -5,3 +5,4 @@ internal-mir/
 *.prg
 *.prg.debug.xml
 breizhwatch-settings.json
+.DS_Store
