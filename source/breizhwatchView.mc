@@ -1,11 +1,25 @@
+import Toybox.Activity;
 import Toybox.ActivityMonitor;
-import Toybox.Math;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
+import Toybox.UserProfile;
 import Toybox.WatchUi;
+
+// Color palette (tested on FR255 MIP display)
+const WHITE   = 0xFFFFFF;
+const GRAY    = 0x555555;
+const RED     = 0xFF0000;
+const YELLOW  = 0xFFAA00;
+const GREEN   = 0x00FF00;
+const CYAN    = 0x00E5FF;
+const BLUE    = 0x0000FF;
+const MAGENTA = 0xFF00FF;
+
+const GOAL_KM = 21.0;
 
 class breizhwatchView extends WatchUi.WatchFace {
 
@@ -31,11 +45,6 @@ class breizhwatchView extends WatchUi.WatchFace {
         _iconDnd         = WatchUi.loadResource(Rez.Drawables.IconDnd)         as Graphics.BitmapReference;
     }
 
-    // Called when this View is brought to the foreground. Restore
-    // the state of this View and prepare it to be shown. This includes
-    // loading resources into memory.
-    function onShow() as Void {
-    }
 
     // Update the view
     function onUpdate(dc as Dc) as Void {
@@ -46,45 +55,46 @@ class breizhwatchView extends WatchUi.WatchFace {
         // Time
         var clockTime = System.getClockTime();
         var hours = clockTime.hour;
-        if (!System.getDeviceSettings().is24Hour && hours > 12) {
-            hours = hours - 12;
+        if (!System.getDeviceSettings().is24Hour) {
+            if (hours == 0) { hours = 12; }
+            else if (hours > 12) { hours = hours - 12; }
         }
 
         (View.findDrawableById("HourLabel")   as Text).setText(hours.toString());
         (View.findDrawableById("MinuteLabel") as Text).setText(clockTime.min.format("%02d"));
 
 
-        var actInfo = ActivityMonitor.getInfo();
+        // Running-only distances via UserProfile.getUserActivityHistory()
+        var now          = Time.now();
+        var sevenDaysAgo = now.subtract(new Time.Duration(7 * 24 * 3600));
+        var weekStart    = now.subtract(new Time.Duration((dayNum - 1) * 24 * 3600));
 
-        // Rolling 7-day km: today + 6 previous days
-        var rollingDistance = 0;
-        if (actInfo != null && actInfo.distance != null) {
-            rollingDistance += actInfo.distance;
-        }
-        var history = ActivityMonitor.getHistory();
-        if (history != null) {
-            var daysToAdd = history.size() < 6 ? history.size() : 6;
-            for (var j = 0; j < daysToAdd; j++) {
-                var d = history[j];
-                if (d != null && d.distance != null) { rollingDistance += d.distance; }
+        var rollingMeters = 0.0;
+        var weeklyMeters  = 0.0;
+
+        var ahIter = UserProfile.getUserActivityHistory();
+        if (ahIter != null) {
+            var act = ahIter.next();
+            while (act != null) {
+                if (act.type == Activity.SPORT_RUNNING) {
+                    var startTime = act.startTime;
+                    var dist = act.distance;
+                    if (startTime != null && dist != null) {
+                        if (startTime.compare(sevenDaysAgo) >= 0) {
+                            rollingMeters += dist;
+                        }
+                        if (startTime.compare(weekStart) >= 0) {
+                            weeklyMeters += dist;
+                        }
+                    }
+                }
+                act = ahIter.next();
             }
         }
-        var rollingKm = rollingDistance / 100000.0;
+
+        var rollingKm = rollingMeters / 1000.0;
+        var weeklyKm  = weeklyMeters  / 1000.0;
         (View.findDrawableById("KmLabel") as Text).setText(rollingKm.format("%.1f"));
-
-        // Weekly km (resets Monday)
-        var weeklyDistance = 0;
-        if (actInfo != null && actInfo.distance != null) { weeklyDistance += actInfo.distance; }
-        var weekHistory = ActivityMonitor.getHistory();
-        if (weekHistory != null) {
-            var daysBack = dayNum - 1;
-            var available = weekHistory.size() < daysBack ? weekHistory.size() : daysBack;
-            for (var j = 0; j < available; j++) {
-                var d = weekHistory[j];
-                if (d != null && d.distance != null) { weeklyDistance += d.distance; }
-            }
-        }
-        var weeklyKm = weeklyDistance / 100000.0;
         (View.findDrawableById("WeeklyKmLabel") as Text).setText(weeklyKm.format("%.1f"));
 
         // BPM
@@ -115,14 +125,13 @@ class breizhwatchView extends WatchUi.WatchFace {
         // Phone icon at 12h — only if disconnected
         var settings = System.getDeviceSettings();
         if (!settings.phoneConnected && _iconPhoneCancel != null) { dc.drawBitmap(118, 5,  _iconPhoneCancel); }
-        if (settings.doNotDisturb    && _iconDnd         != null) { dc.drawBitmap(118, 31, _iconDnd);         }
+        if (settings.doNotDisturb && _iconDnd != null) { dc.drawBitmap(118, 31, _iconDnd); }
 
 
 
         // Arc gauge — 7-day rolling km progress
         // Left side: 180° (9h) → 80° (~2h), 20 ticks
-        var goalKm   = 21.0;
-        var progress = rollingKm / goalKm;
+        var progress = rollingKm / GOAL_KM;
         if (progress > 1.0) { progress = 1.0; }
 
         var cx       = 130;
@@ -149,18 +158,17 @@ class breizhwatchView extends WatchUi.WatchFace {
                 dc.setColor(gradientColor(ratio), Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(4);
             } else {
-                dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(2);
             }
             dc.drawLine(x1, y1, x2, y2);
         }
 
         // Arc gauge — weekly km, top-right quadrant (0°→80°)
-        var weekGoal  = 21.0;
-        var weekProg  = weeklyKm / weekGoal;
+        var weekProg  = weeklyKm / GOAL_KM;
         if (weekProg > 1.0) { weekProg = 1.0; }
 
-        // Tick gauge — right arc, 20 ticks, pink→yellow gradient up to weekProg
+        // Tick gauge — right arc, 20 ticks
         var filledR = (weekProg * nTicks).toNumber();
         for (var i = 0; i < nTicks; i++) {
             var angleDeg = 0.0 + i.toFloat() * 80.0 / (nTicks - 1).toFloat();
@@ -176,7 +184,7 @@ class breizhwatchView extends WatchUi.WatchFace {
                 dc.setColor(gradientColor(ratio), Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(4);
             } else {
-                dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(2);
             }
             dc.drawLine(x1, y1, x2, y2);
@@ -189,18 +197,18 @@ class breizhwatchView extends WatchUi.WatchFace {
         var batEnd   = 185;
         var batSpan  = 80;
 
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
         dc.drawArc(cx, cy, radius, Graphics.ARC_CLOCKWISE, batStart, batEnd);
         var batFill = batStart - (batProg * batSpan).toNumber();
         if (batFill < batStart) {
             var batColor;
             if (batPct <= 10) {
-                batColor = 0xFF2222;
-            } else if (batPct <= 25) {
-                batColor = 0xFF6B9D;
+                batColor = RED;
+            } else if (batPct <= 20) {
+                batColor = YELLOW;
             } else {
-                batColor = 0xC6FF33;
+                batColor = GREEN;
             }
             dc.setColor(batColor, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(4);
@@ -213,18 +221,18 @@ class breizhwatchView extends WatchUi.WatchFace {
         var bpmStart = 355;
         var bpmEnd   = 275;
         var bpmSpan  = 80;
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
         dc.drawArc(cx, cy, radius, Graphics.ARC_CLOCKWISE, bpmStart, bpmEnd);
         var bpmFill = (bpmEnd + (bpmProg * bpmSpan)).toNumber();
         if (bpmFill > bpmEnd) {
             var bpmColor;
             if (bpmInt <= 70) {
-                bpmColor = 0x0055FF;
+                bpmColor = BLUE;
             } else if (bpmInt <= 100) {
-                bpmColor = 0xC6FF33;
+                bpmColor = MAGENTA;
             } else {
-                bpmColor = 0xFF6B9D;
+                bpmColor = RED;
             }
             dc.setColor(bpmColor, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(4);
@@ -237,37 +245,14 @@ class breizhwatchView extends WatchUi.WatchFace {
         var ra; var ga; var ba;
         var rb; var gb; var bb;
         var t;
-        if (ratio < 0.333) {
-            ra=0x7D; ga=0x39; ba=0xEB;  // violet
-            rb=0xEB; gb=0x39; bb=0xC0;  // magenta
-            t = ratio * 3.0;
-        } else if (ratio < 0.666) {
-            ra=0xEB; ga=0x39; ba=0xC0;  // magenta
-            rb=0xEB; gb=0xAA; bb=0x39;  // amber
-            t = (ratio - 0.333) * 3.0;
-        } else {
-            ra=0xEB; ga=0xAA; ba=0x39;  // amber
-            rb=0xC6; gb=0xFF; bb=0x33;  // lime
-            t = (ratio - 0.666) * 3.0;
-        }
+        // blue → magenta
+        ra=0x00; ga=0xE5; ba=0xFF;  // C10 blue
+        rb=0xFF; gb=0x00; bb=0xFF;  // C13 magenta
+        t = ratio;
         var r = (ra + ((rb - ra) * t)).toNumber();
         var g = (ga + ((gb - ga) * t)).toNumber();
         var b = (ba + ((bb - ba) * t)).toNumber();
         return (r << 16) | (g << 8) | b;
-    }
-
-    // Called when this View is removed from the screen. Save the
-    // state of this View here. This includes freeing resources from
-    // memory.
-    function onHide() as Void {
-    }
-
-    // The user has just looked at their watch. Timers and animations may be started here.
-    function onExitSleep() as Void {
-    }
-
-    // Terminate any active timers and prepare for slow updates.
-    function onEnterSleep() as Void {
     }
 
 }
