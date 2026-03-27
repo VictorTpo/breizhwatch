@@ -1,52 +1,69 @@
 # breizhwatch
 
-A Garmin Forerunner 255 watch face focused on running metrics.
+A Garmin Forerunner 255 watch face focused on running and cycling metrics.
+
+  <img src="assets/screenshot_v0_4.png" width="260" />
 
 ## Display
 
 ```
-  [laps icon]  14.2     |     21.0  [arrow-range icon]
-                   21:10
-                   23/03
-  [battery icon] 72    |    69  [heart icon]
+  [run icon]  14.5   |   30.0  [bike icon]
+                  16:54
+                  27/03
+  [bat icon]       |       [heart icon]
+                              80
 ```
 
 ### Top area
 | Position | Icon | Value | Description |
 |---|---|---|---|
-| Top-left | ↺ laps | e.g. `14.2` | Rolling 7-day km (today + 6 previous days) |
-| Top-right | ↔ arrow-range | e.g. `21.0` | Current calendar week km (resets Monday) |
+| Top-left | run | e.g. `14.5` | Rolling 7-day running km |
+| Top-right | bike | e.g. `30.0` | Current week cycling km |
 
 ### Center
 - **Hour** — large, cyan (`#00E5FF`)
 - **Minutes** — medium, cyan (`#00E5FF`)
 - **Date** — `DD/MM` format
+- **Trophy** — appears above the time if a run was recorded today or yesterday
 
 ### Bottom area
 | Position | Icon | Value | Description |
 |---|---|---|---|
-| Bottom-left | battery | — | Battery level arc |
-| Bottom-right | heart | e.g. `69` | Last known BPM |
+| Bottom-left | battery | — | Battery level |
+| Bottom-right | heart | e.g. `80` | Last known BPM |
 
-### Arc gauges
-- **Top-left arc** (9h → ~1h30, 20 ticks): rolling 7-day km progress toward a 21 km goal. Gradient: violet → magenta → amber → lime.
-- **Top-right arc** (3h → ~1h30, 20 ticks): calendar week km progress toward 21 km. Same gradient.
-- **Bottom-left arc**: battery level. Color: red (≤10%), pink (≤25%), lime (>25%).
-- **Bottom-right arc**: heart rate. Color: blue (≤70 bpm), lime (≤100 bpm), pink (>100 bpm).
+### Tick ring (60 ticks, one per minute position)
+Each tick corresponds to a clock minute mark. Four zones are colored by stat:
 
-### Status icons (top-center, conditional)
+| Zone | Minutes | Data | Direction |
+|---|---|---|---|
+| Top-right | 1 → 15 | Weekly cycling km (goal: 46.2 km) | 15 → 1 |
+| Bottom-right | 16 → 29 | BPM | 29 → 16 |
+| Bottom-left | 31 → 44 | Battery | 31 → 44 |
+| Top-left | 45 → 59 | Rolling 7-day running km (goal: 21 km) | 45 → 59 |
+
+Ticks at 12h (0) and 6h (30) are not drawn.
+
+**BPM colors:** red (<50), green (50–80), yellow (>80)
+**Battery colors:** red (≤10%), yellow (≤20%), green (>20%)
+**Run/bike ticks:** dark blue → cyan gradient
+
+### Session arcs (inside the tick ring)
+- **Top-left** (9h → 12h): up to 3 running sessions this week
+- **Top-right** (12h → 3h): up to 6 cycling sessions this week
+
+### Status icons (bottom-center, conditional)
 - Phone disconnected → phone cancel icon
-- Do Not Disturb active → notifications off icon
+- Do Not Disturb active → DnD icon
+
+## Goals
+| Metric | Goal |
+|---|---|
+| Rolling 7-day running | 21 km |
+| Weekly cycling km | 46.2 km |
+| Weekly running sessions | 3 |
+| Weekly cycling sessions | 6 |
 
 ## Target device
 
-Garmin Forerunner 255 — 260×260px circular display.
-
-## Development
-
-Built with [Garmin Connect IQ SDK](https://developer.garmin.com/connect-iq/overview/) in Monkey C.
-
-```
-Monkey C: Build Current Project   → compile
-Monkey C: Run No Device           → simulator (select FR255)
-```
+Garmin Forerunner 255 — 260×260px circular display, center (130, 130).
