@@ -19,7 +19,10 @@ const CYAN    = 0x00E5FF;
 const BLUE    = 0x0000FF;
 const MAGENTA = 0xFF00FF;
 
-const GOAL_KM = 21.0;
+const GOAL_KM           = 21.0;
+const GOAL_BIKE_KM      = 46.2;
+const GOAL_BIKE_SESSIONS = 6;
+const DARK_BLUE          = 0x0000AA;
 
 class breizhwatchView extends WatchUi.WatchFace {
 
@@ -69,22 +72,29 @@ class breizhwatchView extends WatchUi.WatchFace {
         var sevenDaysAgo = now.subtract(new Time.Duration(7 * 24 * 3600));
         var weekStart    = now.subtract(new Time.Duration((dayNum - 1) * 24 * 3600));
 
-        var rollingMeters = 0.0;
-        var weeklyMeters  = 0.0;
+        var rollingMeters        = 0.0;
+        var weeklyRunningSessions = 0;
+        var weeklyBikeMeters     = 0.0;
+        var weeklyBikeSessions   = 0;
 
         var ahIter = UserProfile.getUserActivityHistory();
         if (ahIter != null) {
             var act = ahIter.next();
             while (act != null) {
-                if (act.type == Activity.SPORT_RUNNING) {
-                    var startTime = act.startTime;
-                    var dist = act.distance;
-                    if (startTime != null && dist != null) {
+                var startTime = act.startTime;
+                var dist = act.distance;
+                if (startTime != null && dist != null) {
+                    if (act.type == Activity.SPORT_RUNNING) {
                         if (startTime.compare(sevenDaysAgo) >= 0) {
                             rollingMeters += dist;
                         }
                         if (startTime.compare(weekStart) >= 0) {
-                            weeklyMeters += dist;
+                            weeklyRunningSessions++;
+                        }
+                    } else if (act.type == Activity.SPORT_CYCLING) {
+                        if (startTime.compare(weekStart) >= 0) {
+                            weeklyBikeMeters += dist;
+                            weeklyBikeSessions++;
                         }
                     }
                 }
@@ -92,10 +102,10 @@ class breizhwatchView extends WatchUi.WatchFace {
             }
         }
 
-        var rollingKm = rollingMeters / 1000.0;
-        var weeklyKm  = weeklyMeters  / 1000.0;
-        (View.findDrawableById("KmLabel") as Text).setText(rollingKm.format("%.1f"));
-        (View.findDrawableById("WeeklyKmLabel") as Text).setText(weeklyKm.format("%.1f"));
+        var rollingKm    = rollingMeters    / 1000.0;
+        var weeklyBikeKm = weeklyBikeMeters / 1000.0;
+        (View.findDrawableById("RunningKmRollingLabel") as Text).setText(rollingKm.format("%.1f"));
+        (View.findDrawableById("BikingKmWeeklyLabel") as Text).setText(weeklyBikeKm.format("%.1f"));
 
         // BPM
         var bpmInt = 0;
@@ -124,78 +134,82 @@ class breizhwatchView extends WatchUi.WatchFace {
 
         // Phone icon at 12h — only if disconnected
         var settings = System.getDeviceSettings();
-        if (!settings.phoneConnected && _iconPhoneCancel != null) { dc.drawBitmap(118, 5,  _iconPhoneCancel); }
-        if (settings.doNotDisturb && _iconDnd != null) { dc.drawBitmap(118, 31, _iconDnd); }
+        if (!settings.phoneConnected && _iconPhoneCancel != null) { dc.drawBitmap(118, 215, _iconPhoneCancel); }
+        if (settings.doNotDisturb && _iconDnd != null) { dc.drawBitmap(118, 238, _iconDnd); }
 
 
 
-        // Arc gauge — 7-day rolling km progress
-        // Left side: 180° (9h) → 80° (~2h), 20 ticks
-        var progress = rollingKm / GOAL_KM;
-        if (progress > 1.0) { progress = 1.0; }
+        // Arc gauge — top-left: trois arcs superposés, 9h→~2h (180°→100°)
+        var rollingProg = rollingKm / GOAL_KM;
+        if (rollingProg > 1.0) { rollingProg = 1.0; }
 
-        var cx       = 130;
-        var cy       = 130;
-        var radius   = 115;
-        var arcStart = 180; // 9h
-        var arcSpan  = 80;  // 180°→100°, step≈4.21°, no tick at 90° (12h)
+        var cx      = 130;
+        var cy      = 130;
+        var radius  = 125;
+        var tlStart = 180;
+        var tlEnd   = 95;
+        var tlSpan  = 85;
 
-        // Tick gauge — left arc, 20 ticks, pink→yellow gradient up to progress
-        var nTicks  = 20;
-        var filled  = (progress * nTicks).toNumber();
-
-        for (var i = 0; i < nTicks; i++) {
-            var angleDeg = arcStart - i.toFloat() * arcSpan.toFloat() / (nTicks - 1).toFloat();
-            var angleRad = angleDeg * Math.PI / 180.0;
-            var cosA = Math.cos(angleRad);
-            var sinA = Math.sin(angleRad);
-            var x1 = (cx + 113.0 * cosA).toNumber();
-            var y1 = (cy - 113.0 * sinA).toNumber();
-            var x2 = (cx + 121.0 * cosA).toNumber();
-            var y2 = (cy - 121.0 * sinA).toNumber();
-            if (i < filled) {
-                var ratio = i.toFloat() / (nTicks - 1).toFloat();
-                dc.setColor(gradientColor(ratio), Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(4);
-            } else {
-                dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(2);
-            }
-            dc.drawLine(x1, y1, x2, y2);
+        // Cyan — distance glissante 7j, 10 segments (r=122, pen=8)
+        var rollSegments = (rollingProg * 10.0).toNumber();
+        if (rollSegments > 10) { rollSegments = 10; }
+        var rSlotDeg = tlSpan.toFloat() / 10.0;
+        dc.setPenWidth(8);
+        for (var s = 0; s < 10; s++) {
+            var segStart = (tlStart.toFloat() - s.toFloat() * rSlotDeg).toNumber();
+            var segEnd   = (tlStart.toFloat() - (s.toFloat() + 1.0) * rSlotDeg + 1.0).toNumber();
+            dc.setColor(s < rollSegments ? MAGENTA : GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(cx, cy, 122, Graphics.ARC_CLOCKWISE, segStart, segEnd);
         }
 
-        // Arc gauge — weekly km, top-right quadrant (0°→80°)
-        var weekProg  = weeklyKm / GOAL_KM;
-        if (weekProg > 1.0) { weekProg = 1.0; }
+        // Bleu foncé — sessions running semaine, 3 segments (r=112, pen=10)
+        var runSessions = weeklyRunningSessions;
+        if (runSessions > 3) { runSessions = 3; }
+        var wSlotDeg = tlSpan.toFloat() / 3.0;
+        dc.setPenWidth(10);
+        for (var s = 0; s < 3; s++) {
+            var segStart = (tlStart.toFloat() - s.toFloat() * wSlotDeg).toNumber();
+            var segEnd   = (tlStart.toFloat() - (s.toFloat() + 1.0) * wSlotDeg + 1.0).toNumber();
+            dc.setColor(s < runSessions ? DARK_BLUE : GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(cx, cy, 112, Graphics.ARC_CLOCKWISE, segStart, segEnd);
+        }
 
-        // Tick gauge — right arc, 20 ticks
-        var filledR = (weekProg * nTicks).toNumber();
-        for (var i = 0; i < nTicks; i++) {
-            var angleDeg = 0.0 + i.toFloat() * 80.0 / (nTicks - 1).toFloat();
-            var angleRad = angleDeg * Math.PI / 180.0;
-            var cosA = Math.cos(angleRad);
-            var sinA = Math.sin(angleRad);
-            var x1 = (cx + 113.0 * cosA).toNumber();
-            var y1 = (cy - 113.0 * sinA).toNumber();
-            var x2 = (cx + 121.0 * cosA).toNumber();
-            var y2 = (cy - 121.0 * sinA).toNumber();
-            if (i < filledR) {
-                var ratio = i.toFloat() / (nTicks - 1).toFloat();
-                dc.setColor(gradientColor(ratio), Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(4);
-            } else {
-                dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(2);
-            }
-            dc.drawLine(x1, y1, x2, y2);
+        // Arc gauge — top-right: miroir du top-left (3h→~2h, 0°→80°)
+        var trStart = 0;
+        var trEnd   = 85;
+        var trSpan  = 85;
+
+        // Magenta — vélo km semaine, 10 segments (r=122, pen=8)
+        var bikeProg = weeklyBikeKm / GOAL_BIKE_KM;
+        if (bikeProg > 1.0) { bikeProg = 1.0; }
+        var bikeSegments = (bikeProg * 10.0).toNumber();
+        var bSlotDeg = trSpan.toFloat() / 10.0;
+        dc.setPenWidth(8);
+        for (var s = 0; s < 10; s++) {
+            var segStart = (trStart.toFloat() + s.toFloat() * bSlotDeg).toNumber();
+            var segEnd   = (trStart.toFloat() + (s.toFloat() + 1.0) * bSlotDeg - 1.0).toNumber();
+            dc.setColor(s < bikeSegments ? MAGENTA : GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(cx, cy, 122, Graphics.ARC_COUNTER_CLOCKWISE, segStart, segEnd);
+        }
+
+        // Sessions vélo — 6 segments égaux (r=114, pen=8)
+        var bikeSessions = weeklyBikeSessions;
+        if (bikeSessions > GOAL_BIKE_SESSIONS) { bikeSessions = GOAL_BIKE_SESSIONS; }
+        var slotDeg = trSpan.toFloat() / GOAL_BIKE_SESSIONS.toFloat();
+        dc.setPenWidth(8);
+        for (var s = 0; s < GOAL_BIKE_SESSIONS; s++) {
+            var segStart = (trStart + s.toFloat() * slotDeg).toNumber();
+            var segEnd   = (trStart + (s.toFloat() + 1.0) * slotDeg - 1.0).toNumber();
+            dc.setColor(s < bikeSessions ? DARK_BLUE : GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(cx, cy, 113, Graphics.ARC_COUNTER_CLOCKWISE, segStart, segEnd);
         }
 
         // Battery arc — 6h (265°) to 9h (185°), bottom-left quadrant
         var batPct  = System.getSystemStats().battery;
         var batProg = batPct / 100.0;
         var batStart = 265;
-        var batEnd   = 185;
-        var batSpan  = 80;
+        var batEnd   = 190;
+        var batSpan  = 75;
 
         dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
@@ -218,9 +232,9 @@ class breizhwatchView extends WatchUi.WatchFace {
         // BPM arc — bottom-right, 3h (355°) to 6h (275°), max=200bpm
         var bpmProg = bpmInt / 200.0;
         if (bpmProg > 1.0) { bpmProg = 1.0; }
-        var bpmStart = 355;
+        var bpmStart = 350;
         var bpmEnd   = 275;
-        var bpmSpan  = 80;
+        var bpmSpan  = 75;
         dc.setColor(GRAY, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
         dc.drawArc(cx, cy, radius, Graphics.ARC_CLOCKWISE, bpmStart, bpmEnd);
