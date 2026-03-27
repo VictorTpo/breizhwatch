@@ -1,9 +1,12 @@
 <drawables xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <bitmap id="LauncherIcon" filename="launcher_icon.svg" dithering="none" />
     <bitmap id="IconHeart"      filename="icon_heart.png"       />
-    <bitmap id="IconLaps"       filename="icon_sprint.png"      />
+    <bitmap id="IconRun"         filename="icon_sprint.svg"        dithering="none" />
+    <bitmap id="IconRunYellow"   filename="icon_sprint_yellow.svg" dithering="none" />
     <bitmap id="IconArrowRange" filename="icon_bike.svg"        dithering="none" />
     <bitmap id="IconBattery"    filename="icon_battery.png"     />
     <bitmap id="IconPhoneCancel" filename="icon_phone_cancel.svg" dithering="none" />
     <bitmap id="IconDnd"         filename="icon_dnd.svg"          dithering="none" />
+    <bitmap id="IconTrophy"       filename="icon_trophy.svg"        dithering="none" />
+    <bitmap id="IconTrophyYellow" filename="icon_trophy_yellow.svg" dithering="none" />
 </drawables>
